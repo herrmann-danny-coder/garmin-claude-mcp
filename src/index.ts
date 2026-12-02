@@ -166,6 +166,27 @@ export class MyMCP extends McpAgent {
     );
 
     this.server.tool(
+      "updateRunPace",
+      {
+        threshold_sec_per_km: z.number().int().min(150).max(600).describe("Threshold pace in seconds per km, e.g. 258 = 4:18/km"),
+      },
+      async ({ threshold_sec_per_km }) => {
+        // intervals.icu drops pace targets on the Garmin export while threshold_pace is unset
+        const list: any[] = await this.icu(`/athlete/${athlete}/sport-settings`);
+        const run = (list || []).find((x: any) => (x.types || []).includes("Run"));
+        if (!run) throw new Error("No Run sport settings found");
+        const body = { threshold_pace: 1000 / threshold_sec_per_km, pace_units: "MINS_KM" }; // intervals stores pace as m/s
+        const data = await this.icu(`/athlete/${athlete}/sport-settings/${run.id}`, { method: "PUT", body: JSON.stringify(body) });
+        const fmt = (ms: number | null | undefined) => {
+          if (!ms) return null;
+          const s = Math.round(1000 / ms);
+          return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}/km`;
+        };
+        return { content: [{ type: "text", text: JSON.stringify({ before: fmt(run.threshold_pace), after: fmt(data?.threshold_pace), pace_units: data?.pace_units ?? null }) }] };
+      },
+    );
+
+    this.server.tool(
       "deleteEvent",
       { eventId: z.number().describe("Event ID from listUpcomingEvents") },
       async ({ eventId }) => {
